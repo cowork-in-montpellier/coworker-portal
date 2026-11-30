@@ -1,0 +1,106 @@
+use axum::{Json, extract::State};
+use serde::Serialize;
+use sqlx::FromRow;
+use utoipa::ToSchema;
+
+use crate::error::AppError;
+use crate::invoice::domain::format_code;
+use crate::invoice::state::State as InvoiceState;
+use crate::users::auth::CurrentUser;
+
+#[derive(Serialize, ToSchema)]
+pub struct CurrentVoucherInfo {
+    pub voucher_unify_id: String,
+    pub code: String,
+    pub minutes_remaining: Option<i32>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MySummaryResponse {
+    pub current_voucher: Option<CurrentVoucherInfo>,
+    pub monthly_active_days: i32,
+    pub available_vouchers: i32,
+}
+
+#[derive(FromRow)]
+struct UserVoucherRow {
+    unify_id: String,
+    code: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/me/summary",
+    tag = "Me",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Dashboard summary for the authenticated user", body = MySummaryResponse),
+        (status = 401, description = "Unauthorized"),
+    )
+)]
+pub async fn my_summary(
+    State(state): State<InvoiceState>,
+    user: CurrentUser,
+) -> Result<Json<MySummaryResponse>, AppError> {
+    let monthly_active_days: i32 = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(cardinality(pv.active_days)), 0)::int4
+        FROM portal_voucher pv
+        JOIN billjobs_bill b ON b.id = pv.bill_id
+        JOIN billjobs_billline bl ON bl.id = pv.billline_id
+        JOIN portal_service ps ON ps.external_service_id = bl.service_id
+        WHERE b.user_id = $1
+          AND ps.kind = 'Monthly'
+          AND date_trunc('month', b.billing_date) = date_trunc('month', CURRENT_DATE)
+        "#,
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let available_vouchers: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)
+        FROM portal_voucher pv
+        JOIN billjobs_bill b ON b.id = pv.bill_id
+        WHERE b.user_id = $1 AND pv.status = 'Valid'
+        "#,
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let user_vouchers = sqlx::query_as::<_, UserVoucherRow>(
+        r#"
+        SELECT pv.unify_id, pv.code
+        FROM portal_voucher pv
+        JOIN billjobs_bill b ON b.id = pv.bill_id
+        WHERE b.user_id = $1 AND pv.status = 'Valid'
+        "#,
+    )
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await?;
+
+    let current_voucher = if user_vouchers.is_empty() {
+        None
+    } else {
+        let active = state.unify.get_active_guests().await.unwrap_or_default();
+        let voucher_map: std::collections::HashMap<&str, &str> =
+            user_vouchers.iter().map(|v| (v.unify_id.as_str(), v.code.as_str())).collect();
+        active
+            .into_iter()
+            .find(|g| voucher_map.contains_key(g.voucher_id.as_str()))
+            .map(|g| CurrentVoucherInfo {
+                code: format_code(voucher_map[g.voucher_id.as_str()]),
+                voucher_unify_id: g.voucher_id,
+                minutes_remaining: g.minutes,
+            })
+    };
+
+    Ok(Json(MySummaryResponse {
+        current_voucher,
+        monthly_active_days,
+        available_vouchers: available_vouchers as i32,
+    }))
+}

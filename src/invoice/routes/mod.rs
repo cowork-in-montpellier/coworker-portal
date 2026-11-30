@@ -1,6 +1,7 @@
 pub mod bills;
 pub mod connected;
 pub mod guest;
+pub mod me;
 pub mod occupancy;
 pub mod services;
 pub mod status;
@@ -13,6 +14,7 @@ use crate::invoice::state::State;
 pub fn router() -> OpenApiRouter<State> {
     OpenApiRouter::new()
         .routes(routes!(status::status))
+        .routes(routes!(me::my_summary))
         .routes(routes!(services::list_services))
         .routes(routes!(bills::create_bill, bills::list_bills))
         .routes(routes!(bills::get_bill))
