@@ -28,6 +28,8 @@ impl Modify for SecurityAddon {
         crate::invoice::domain::VoucherSpec,
         crate::invoice::domain::VoucherStatus,
         crate::invoice::routes::status::StatusResponse,
+        crate::invoice::routes::me::CurrentVoucherInfo,
+        crate::invoice::routes::me::MySummaryResponse,
         crate::invoice::routes::services::ServicesResponse,
         crate::invoice::routes::bills::CreateBillRequest,
         crate::invoice::routes::bills::BillResponse,
@@ -51,6 +53,7 @@ impl Modify for SecurityAddon {
     modifiers(&SecurityAddon),
     tags(
         (name = "Status", description = "Application feature availability"),
+        (name = "Me", description = "Authenticated user summary"),
         (name = "Services", description = "Available subscription services"),
         (name = "Bills", description = "Bill management"),
         (name = "Vouchers", description = "Voucher status and PDF generation"),

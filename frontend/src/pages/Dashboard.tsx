@@ -14,6 +14,7 @@ import {
 } from '../api/bills'
 import { generateVoucherPdf } from '../components/VoucherPdf'
 import { type Service, listServices } from '../api/services'
+import { type MySummary, fetchMySummary } from '../api/me'
 import { Navbar } from '../components/Navbar'
 import { PageHeader } from '../components/PageHeader'
 import { useStatus } from '../hooks/useStatus'
@@ -36,23 +37,6 @@ function StatusBadge({ isPaid, date }: { isPaid: boolean; date: string }) {
 /** `2026-11-25` → `25/11/2026`. */
 function formatDate(isoDate: string): string {
   return format(parseISO(isoDate), 'dd/MM/yyyy')
-}
-
-function Chevron({ open, className = '' }: { open: boolean; className?: string }) {
-  return (
-    <svg
-      className={`w-3.5 h-3.5 text-base-content/50 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''} ${className}`}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z"
-        clipRule="evenodd"
-      />
-    </svg>
-  )
 }
 
 function SkeletonCard() {
@@ -97,14 +81,95 @@ function flattenVouchers(bill: Bill): VoucherStatusEntry[] {
   )
 }
 
+function minutesToDisplay(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h > 0 && m > 0) return `${h}h${String(m).padStart(2, '0')}`
+  if (h > 0) return `${h}h`
+  return `${m}min`
+}
+
+function SummaryCards({ summary }: { summary: MySummary | null }) {
+  const { current_voucher, monthly_active_days, available_vouchers } = summary ?? {
+    current_voucher: undefined,
+    monthly_active_days: 0,
+    available_vouchers: 0,
+  }
+
+  return (
+    <div className="stats stats-vertical sm:stats-horizontal w-full shadow mb-8 bg-base-100">
+      <div className="stat">
+        <div className="stat-figure text-primary">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+          </svg>
+        </div>
+        <div className="stat-title">Voucher actif</div>
+        {summary === null ? (
+          <div className="skeleton h-6 w-32 mt-1" />
+        ) : current_voucher ? (
+          <>
+            <div className="stat-value text-primary text-lg font-mono">{current_voucher.code}</div>
+            <div className="stat-desc">
+              {current_voucher.minutes_remaining != null
+                ? `${minutesToDisplay(current_voucher.minutes_remaining)} restantes`
+                : 'Connecté'}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="stat-value text-base-content/40 text-lg">—</div>
+            <div className="stat-desc">Non connecté</div>
+          </>
+        )}
+      </div>
+
+      <div className="stat">
+        <div className="stat-figure text-secondary">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+          </svg>
+        </div>
+        <div className="stat-title">Jours actifs ce mois</div>
+        {summary === null ? (
+          <div className="skeleton h-10 w-16 mt-1" />
+        ) : (
+          <>
+            <div className="stat-value">{monthly_active_days}</div>
+            <div className="stat-desc">jour{monthly_active_days !== 1 ? 's' : ''} enregistré{monthly_active_days !== 1 ? 's' : ''}</div>
+          </>
+        )}
+      </div>
+
+      <div className="stat">
+        <div className="stat-figure text-accent">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" />
+          </svg>
+        </div>
+        <div className="stat-title">Vouchers disponibles</div>
+        {summary === null ? (
+          <div className="skeleton h-10 w-16 mt-1" />
+        ) : (
+          <>
+            <div className="stat-value">{available_vouchers}</div>
+            <div className="stat-desc">voucher{available_vouchers !== 1 ? 's' : ''} valide{available_vouchers !== 1 ? 's' : ''}</div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function Dashboard() {
   const navigate = useNavigate()
+  const [summary, setSummary] = useState<MySummary | null>(null)
   const [result, setResult] = useState<ListBillsResponse | null>(null)
   const [serviceMap, setServiceMap] = useState<Map<number, Service>>(new Map())
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)
-  const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [selectedBillId, setSelectedBillId] = useState<number | null>(null)
   const [voucherStatuses, setVoucherStatuses] = useState<Map<number, VoucherStatusEntry[]>>(new Map())
   const [checkingId, setCheckingId] = useState<number | null>(null)
   const [downloadingId, setDownloadingId] = useState<number | null>(null)
@@ -119,7 +184,7 @@ export function Dashboard() {
     setResult((prev) => (prev ? { ...prev, data: prev.data.map((b) => (b.id === updated.id ? updated : b)) } : prev))
   }
 
-  const toggleExpand = (id: number) => setExpandedId((prev) => (prev === id ? null : id))
+  const selectBill = (id: number) => setSelectedBillId((prev) => (prev === id ? null : id))
 
   const handleCopyVoucher = (unifyId: string, code: string) => {
     navigator.clipboard.writeText(code.replace(/-/g, '')).then(() => {
@@ -202,6 +267,14 @@ export function Dashboard() {
   }
 
   useEffect(() => {
+    fetchMySummary()
+      .then(setSummary)
+      .catch(() => {
+        /* non-fatal: summary cards will show zeros */
+      })
+  }, [])
+
+  useEffect(() => {
     listServices()
       .then((services) => setServiceMap(new Map(services.map((s) => [s.id, s]))))
       .catch(() => {
@@ -233,7 +306,8 @@ export function Dashboard() {
   const { invoice_available } = useStatus()
   const totalPages = result ? Math.ceil(result.total / PAGE_SIZE) : 0
 
-  // Everything the table row and the mobile card both need to show a bill.
+  const selectedBill = result?.data.find((b) => b.id === selectedBillId) ?? null
+
   const billView = (bill: Bill) => {
     const managedLines = bill.lines.filter((l) => l.service_id != null)
     const allVouchers = flattenVouchers(bill)
@@ -243,7 +317,6 @@ export function Dashboard() {
     return {
       managedLines,
       allUnmanaged: managedLines.length === 0,
-      expanded: expandedId === bill.id,
       allVouchers,
       hasVouchers: allVouchers.length > 0,
       billStatuses,
@@ -301,11 +374,16 @@ export function Dashboard() {
       </button>
     )
 
-  const renderVoucherPanel = (bill: Bill) => {
+  const renderVoucherPanelBody = (bill: Bill) => {
     const { allVouchers, validVoucherCount } = billView(bill)
     const liveStatuses = voucherStatuses.get(bill.id) ?? []
     const anyValid = liveStatuses.some((v) => v.status === 'Valid')
     const linesWithVouchers = bill.lines.filter((l) => l.vouchers.length > 0)
+
+    if (linesWithVouchers.length === 0) {
+      return <p className="text-sm text-base-content/50 py-4">Aucun voucher pour cette facture.</p>
+    }
+
     return (
       <>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-3">
@@ -337,13 +415,12 @@ export function Dashboard() {
               onClick={() => handleDownloadPdf(bill.id, bill.number, liveStatuses)}
               title="Télécharger le PDF"
             >
-              {downloadingId === bill.id ? <span className="loading loading-spinner loading-xs" /> : '⎙'} Télécharger au
-              format PDF
+              {downloadingId === bill.id ? <span className="loading loading-spinner loading-xs" /> : '⎙'} Télécharger
+              PDF
             </button>
           )}
         </div>
 
-        {/* Vouchers grouped by line, with the service name as a sub-header when there are several lines */}
         <div className="flex flex-col gap-4">
           {linesWithVouchers.map((line) => {
             const lineLabel = line.service_id != null ? lineName(line.service_id, line.quantity) : null
@@ -354,7 +431,7 @@ export function Dashboard() {
                 {linesWithVouchers.length > 1 && lineLabel && (
                   <p className="text-xs text-base-content/50 font-medium mb-2">{lineLabel}</p>
                 )}
-                <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   {[...line.vouchers]
                     .sort((a, b) => a.unify_create_time - b.unify_create_time || a.unify_id.localeCompare(b.unify_id))
                     .map((v, i) => {
@@ -365,7 +442,7 @@ export function Dashboard() {
                       return (
                         <div
                           key={v.unify_id}
-                          className={`card border-2 min-w-0 md:w-44 transition-opacity group relative ${
+                          className={`card border-2 min-w-0 transition-opacity group relative ${
                             isExpired ? 'bg-base-200 border-base-300 opacity-40' : 'bg-base-100 border-base-300'
                           }`}
                         >
@@ -411,8 +488,7 @@ export function Dashboard() {
                               </p>
                             )}
                           </div>
-                          {/* Always shown on touch screens; revealed on hover from md up */}
-                          <div className="flex justify-end gap-1 px-1.5 pb-1.5 -mt-2 md:mt-0 md:absolute md:bottom-1.5 md:right-1.5 md:p-0 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity z-10">
+                          <div className="flex justify-end gap-1 px-1.5 pb-1.5 -mt-2">
                             <button
                               type="button"
                               className="btn btn-xs btn-ghost"
@@ -483,14 +559,47 @@ export function Dashboard() {
     )
   }
 
+  const renderPanelHeader = (bill: Bill, onClose: () => void) => {
+    const { allUnmanaged } = billView(bill)
+    return (
+      <div className="flex items-start justify-between gap-2 p-4 border-b border-base-200 shrink-0">
+        <div className="flex flex-col gap-1 min-w-0">
+          <p className="font-mono text-sm font-semibold">{bill.number}</p>
+          <p className="text-sm text-base-content/60">
+            {formatDate(bill.date)} · {bill.amount.toFixed(2)} €
+          </p>
+          {!allUnmanaged && (
+            <div className="mt-0.5">
+              <StatusBadge isPaid={bill.is_paid} date={bill.date} />
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {renderInvoiceButton(bill)}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost btn-circle"
+            aria-label="Fermer"
+            onClick={onClose}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const panelOpen = selectedBillId !== null
+
   return (
     <div className="min-h-screen bg-base-200 flex flex-col">
       <Navbar />
 
       <main className="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full">
         <PageHeader
-          title="Mes factures"
-          lede={result && `${result.total} facture${result.total !== 1 ? 's' : ''} au total`}
+          title="Mon espace"
           actions={
             <>
               <button className="btn btn-outline btn-sm flex-1 sm:flex-none" onClick={() => navigate('/invite')}>
@@ -504,13 +613,24 @@ export function Dashboard() {
           className="mb-8"
         />
 
+        <SummaryCards summary={summary} />
+
+        <h2 className="text-lg font-semibold mb-4">
+          Mes factures
+          {result && (
+            <span className="text-base font-normal text-base-content/50 ml-2">
+              · {result.total} facture{result.total !== 1 ? 's' : ''} au total
+            </span>
+          )}
+        </h2>
+
         {error && (
           <div role="alert" className="alert alert-error mb-4">
             <span>{error}</span>
           </div>
         )}
 
-        {/* Phones: one card per bill */}
+        {/* Mobile: cards without accordion */}
         <ul className="flex flex-col gap-3 md:hidden">
           {loading && Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
 
@@ -520,9 +640,14 @@ export function Dashboard() {
 
           {!loading &&
             result?.data.map((bill) => {
-              const { allUnmanaged, expanded, hasVouchers, allVouchers, validVoucherCount } = billView(bill)
+              const { allUnmanaged, hasVouchers, allVouchers, validVoucherCount } = billView(bill)
+              const isSelected = selectedBillId === bill.id
               return (
-                <li key={bill.id} className={`card cw-card ${allUnmanaged ? 'opacity-50 italic' : ''}`}>
+                <li
+                  key={bill.id}
+                  className={`card cw-card ${allUnmanaged ? 'opacity-50 italic' : 'cursor-pointer'} ${isSelected ? 'ring-2 ring-primary' : ''}`}
+                  onClick={() => hasVouchers && selectBill(bill.id)}
+                >
                   <div className="p-4 flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="font-mono text-sm">{bill.number}</span>
@@ -536,101 +661,96 @@ export function Dashboard() {
                       </div>
                     </div>
                     {!allUnmanaged && <div className="text-sm">{renderServices(bill)}</div>}
+                    {hasVouchers && (
+                      <p className="text-xs text-base-content/40 mt-1">
+                        {validVoucherCount}/{allVouchers.length} voucher{allVouchers.length !== 1 ? 's' : ''} valide{validVoucherCount !== 1 ? 's' : ''} · Appuyer pour voir
+                      </p>
+                    )}
                   </div>
-                  {hasVouchers && (
-                    <>
-                      <button
-                        type="button"
-                        className="flex items-center justify-between gap-2 border-t border-base-200 px-4 py-3 text-sm font-medium"
-                        aria-expanded={expanded}
-                        onClick={() => toggleExpand(bill.id)}
-                      >
-                        <span>
-                          {expanded ? 'Masquer les vouchers' : 'Voir les vouchers'}
-                          <span className="text-base-content/50 font-normal">
-                            {' '}
-                            · {validVoucherCount}/{allVouchers.length} valides
-                          </span>
-                        </span>
-                        <Chevron open={expanded} />
-                      </button>
-                      {expanded && (
-                        <div className="border-t border-base-200 bg-base-200/60 p-3 rounded-b-box">
-                          {renderVoucherPanel(bill)}
-                        </div>
-                      )}
-                    </>
-                  )}
                 </li>
               )
             })}
         </ul>
 
-        {/* From md up: the table */}
-        <div className="card cw-card overflow-x-auto hidden md:block">
-          <table className="table table-zebra w-full">
-            <thead>
-              <tr>
-                <th>Numéro</th>
-                <th>Date</th>
-                <th>Service(s)</th>
-                <th className="text-right">Montant</th>
-                <th>Statut</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && Array.from({ length: PAGE_SIZE }).map((_, i) => <SkeletonRow key={i} />)}
-
-              {!loading && result?.data.length === 0 && (
+        {/* Desktop: table + side panel */}
+        <div className="hidden md:flex gap-4 items-start">
+          {/* Table */}
+          <div className="flex-1 min-w-0 card cw-card overflow-x-auto">
+            <table className="table table-zebra w-full">
+              <thead>
                 <tr>
-                  <td colSpan={5} className="text-center text-base-content/40 py-12">
-                    Aucune facture trouvée.
-                  </td>
+                  <th>Numéro</th>
+                  <th>Date</th>
+                  <th>Service(s)</th>
+                  <th className="text-right">Montant</th>
+                  <th>Statut</th>
                 </tr>
-              )}
+              </thead>
+              <tbody>
+                {loading && Array.from({ length: PAGE_SIZE }).map((_, i) => <SkeletonRow key={i} />)}
 
-              {!loading &&
-                result?.data.map((bill) => {
-                  const { allUnmanaged, expanded, hasVouchers } = billView(bill)
-                  return (
-                    <Fragment key={bill.id}>
-                      <tr
-                        className={allUnmanaged ? 'opacity-50 italic' : 'hover cursor-pointer'}
-                        onClick={() => hasVouchers && toggleExpand(bill.id)}
-                      >
-                        <td className="font-mono whitespace-nowrap">{bill.number}</td>
-                        <td className="whitespace-nowrap">{formatDate(bill.date)}</td>
-                        <td>
-                          {hasVouchers ? (
-                            <div className="flex items-start gap-1.5">
-                              <Chevron open={expanded} className="mt-0.5" />
-                              {renderServices(bill)}
+                {!loading && result?.data.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-center text-base-content/40 py-12">
+                      Aucune facture trouvée.
+                    </td>
+                  </tr>
+                )}
+
+                {!loading &&
+                  result?.data.map((bill) => {
+                    const { allUnmanaged, hasVouchers } = billView(bill)
+                    const isSelected = selectedBillId === bill.id
+                    return (
+                      <Fragment key={bill.id}>
+                        <tr
+                          className={`${allUnmanaged ? 'opacity-50 italic' : 'hover cursor-pointer'} ${isSelected ? 'bg-primary/10' : ''}`}
+                          onClick={() => hasVouchers && selectBill(bill.id)}
+                        >
+                          <td className="font-mono whitespace-nowrap">{bill.number}</td>
+                          <td className="whitespace-nowrap">{formatDate(bill.date)}</td>
+                          <td>{renderServices(bill)}</td>
+                          <td className="text-right whitespace-nowrap">{bill.amount.toFixed(2)} €</td>
+                          <td>
+                            <div className="flex items-center gap-2">
+                              {renderInvoiceButton(bill)}
+                              {!allUnmanaged && <StatusBadge isPaid={bill.is_paid} date={bill.date} />}
                             </div>
-                          ) : (
-                            renderServices(bill)
-                          )}
-                        </td>
-                        <td className="text-right whitespace-nowrap">{bill.amount.toFixed(2)} €</td>
-                        <td>
-                          <div className="flex items-center gap-2">
-                            {renderInvoiceButton(bill)}
-                            {!allUnmanaged && <StatusBadge isPaid={bill.is_paid} date={bill.date} />}
-                          </div>
-                        </td>
-                      </tr>
-
-                      {expanded && hasVouchers && (
-                        <tr className="bg-base-200/60">
-                          <td colSpan={5} className="py-4 px-4">
-                            {renderVoucherPanel(bill)}
                           </td>
                         </tr>
-                      )}
-                    </Fragment>
-                  )
-                })}
-            </tbody>
-          </table>
+                      </Fragment>
+                    )
+                  })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Side panel — width-animated container clips the inner card */}
+          <div
+            className="shrink-0 overflow-hidden"
+            style={{
+              width: panelOpen ? '26rem' : '0',
+              transition: 'width 300ms ease-in-out',
+            }}
+          >
+            <div
+              className="w-[26rem] card cw-card flex flex-col"
+              style={{
+                opacity: panelOpen ? 1 : 0,
+                transform: panelOpen ? 'translateX(0)' : 'translateX(2rem)',
+                transition: 'opacity 250ms ease-in-out, transform 300ms ease-in-out',
+              }}
+            >
+              {selectedBill ? (
+                <>
+                  {renderPanelHeader(selectedBill, () => setSelectedBillId(null))}
+                  <div className="p-4 overflow-y-auto">
+                    {renderVoucherPanelBody(selectedBill)}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
         </div>
 
         {totalPages > 1 && (
@@ -653,6 +773,42 @@ export function Dashboard() {
           </div>
         )}
       </main>
+
+      {/* Mobile bottom sheet */}
+      <div
+        className={`md:hidden fixed inset-0 z-50 ${panelOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}
+      >
+        {/* Backdrop */}
+        <div
+          className="absolute inset-0 bg-black/50"
+          style={{
+            opacity: panelOpen ? 1 : 0,
+            transition: 'opacity 300ms ease-in-out',
+          }}
+          onClick={() => setSelectedBillId(null)}
+        />
+        {/* Sheet */}
+        <div
+          className="absolute bottom-0 left-0 right-0 bg-base-100 rounded-t-2xl max-h-[85vh] flex flex-col shadow-2xl"
+          style={{
+            transform: panelOpen ? 'translateY(0)' : 'translateY(100%)',
+            transition: 'transform 300ms ease-in-out',
+          }}
+        >
+          {/* Drag handle */}
+          <div className="flex justify-center pt-3 pb-1 shrink-0">
+            <div className="w-10 h-1 rounded-full bg-base-300" />
+          </div>
+          {selectedBill && (
+            <>
+              {renderPanelHeader(selectedBill, () => setSelectedBillId(null))}
+              <div className="p-4 overflow-y-auto">
+                {renderVoucherPanelBody(selectedBill)}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
