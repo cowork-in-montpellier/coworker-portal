@@ -42,16 +42,19 @@ pub async fn my_summary(
     State(state): State<InvoiceState>,
     user: CurrentUser,
 ) -> Result<Json<MySummaryResponse>, AppError> {
-    let monthly_active_days: i32 = sqlx::query_scalar(
+    // Count distinct days in active_days that actually fall in the current calendar month,
+    // regardless of when the bill was issued (a November bill's voucher is used in December).
+    let monthly_active_days: i64 = sqlx::query_scalar(
         r#"
-        SELECT COALESCE(SUM(cardinality(pv.active_days)), 0)::int4
+        SELECT COUNT(DISTINCT d)
         FROM portal_voucher pv
         JOIN billjobs_bill b ON b.id = pv.bill_id
         JOIN billjobs_billline bl ON bl.id = pv.billline_id
         JOIN portal_service ps ON ps.external_service_id = bl.service_id
+        CROSS JOIN unnest(pv.active_days) AS d
         WHERE b.user_id = $1
           AND ps.kind = 'Monthly'
-          AND date_trunc('month', b.billing_date) = date_trunc('month', CURRENT_DATE)
+          AND date_trunc('month', d) = date_trunc('month', CURRENT_DATE)
         "#,
     )
     .bind(user.id)
@@ -70,12 +73,14 @@ pub async fn my_summary(
     .fetch_one(&state.db)
     .await?;
 
+    // No status filter: Unify is the live source of truth for who is connected.
+    // A voucher whose cached DB status is stale would be missed otherwise.
     let user_vouchers = sqlx::query_as::<_, UserVoucherRow>(
         r#"
         SELECT pv.unify_id, pv.code
         FROM portal_voucher pv
         JOIN billjobs_bill b ON b.id = pv.bill_id
-        WHERE b.user_id = $1 AND pv.status = 'Valid'
+        WHERE b.user_id = $1
         "#,
     )
     .bind(user.id)
@@ -100,7 +105,7 @@ pub async fn my_summary(
 
     Ok(Json(MySummaryResponse {
         current_voucher,
-        monthly_active_days,
+        monthly_active_days: monthly_active_days as i32,
         available_vouchers: available_vouchers as i32,
     }))
 }
