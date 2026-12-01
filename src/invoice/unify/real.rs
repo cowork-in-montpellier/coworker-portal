@@ -107,6 +107,9 @@ impl RealUnifyClient {
 struct GuestDto {
     mac: String,
     minutes: Option<i32>,
+    /// Unix timestamp (seconds) when the authorization expires; used to derive
+    /// remaining minutes when the `minutes` field is absent from the response.
+    end: Option<i64>,
     voucher_id: Option<String>,
     expired: bool,
 }
@@ -294,16 +297,20 @@ impl UnifyClient for RealUnifyClient {
         let mut by_voucher: std::collections::HashMap<String, super::ActiveGuest> =
             std::collections::HashMap::new();
 
+        let now = chrono::Utc::now().timestamp();
         for g in resp.data.into_iter()
             .filter(|g| g.expired == false)
             .filter(|g| connected.contains(&g.mac)) {
             if let Some(vid) = g.voucher_id {
+                let minutes = g.minutes.or_else(|| {
+                    g.end.map(|end| (((end - now) / 60).max(0)) as i32)
+                });
                 let entry = by_voucher.entry(vid.clone()).or_insert_with(|| {
-                    tracing::debug!(voucher_id = %vid, minutes = ?g.minutes, "Unify active voucher (physically associated)");
+                    tracing::debug!(voucher_id = %vid, minutes = ?minutes, end = ?g.end, "Unify active voucher (physically associated)");
                     super::ActiveGuest {
                         voucher_id: vid,
                         macs: vec![],
-                        minutes: g.minutes,
+                        minutes,
                     }
                 });
                 entry.macs.push(g.mac);
