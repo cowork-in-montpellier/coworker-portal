@@ -89,6 +89,7 @@ function minutesToDisplay(minutes: number): string {
   return `${m}min`
 }
 
+
 function SummaryCards({ summary }: { summary: MySummary | null }) {
   const { current_voucher, monthly_active_days, available_vouchers } = summary ?? {
     current_voucher: undefined,
@@ -112,7 +113,12 @@ function SummaryCards({ summary }: { summary: MySummary | null }) {
             <div className="stat-value text-primary text-lg font-mono">{current_voucher.code}</div>
             <div className="stat-desc">
               {current_voucher.minutes_remaining != null
-                ? `${minutesToDisplay(current_voucher.minutes_remaining)} restantes`
+                ? current_voucher.voucher_kind === 'Monthly'
+                  ? (() => {
+                      const d = Math.ceil(current_voucher.minutes_remaining / 60 / 24)
+                      return d > 0 ? `${d} jour${d !== 1 ? 's' : ''} restant${d !== 1 ? 's' : ''}` : 'Dernier jour'
+                    })()
+                  : `${minutesToDisplay(current_voucher.minutes_remaining)} restantes`
                 : 'Connecté'}
             </div>
           </>
