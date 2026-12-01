@@ -13,6 +13,8 @@ pub struct CurrentVoucherInfo {
     pub voucher_unify_id: String,
     pub code: String,
     pub minutes_remaining: Option<i32>,
+    /// "Monthly" or "Book"
+    pub voucher_kind: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -26,6 +28,7 @@ pub struct MySummaryResponse {
 struct UserVoucherRow {
     unify_id: String,
     code: String,
+    voucher_kind: String,
 }
 
 #[utoipa::path(
@@ -77,9 +80,11 @@ pub async fn my_summary(
     // A voucher whose cached DB status is stale would be missed otherwise.
     let user_vouchers = sqlx::query_as::<_, UserVoucherRow>(
         r#"
-        SELECT pv.unify_id, pv.code
+        SELECT pv.unify_id, pv.code, COALESCE(ps.kind, 'Book') AS voucher_kind
         FROM portal_voucher pv
         JOIN billjobs_bill b ON b.id = pv.bill_id
+        LEFT JOIN billjobs_billline bl ON bl.id = pv.billline_id
+        LEFT JOIN portal_service ps ON ps.external_service_id = bl.service_id
         WHERE b.user_id = $1
         "#,
     )
@@ -91,15 +96,19 @@ pub async fn my_summary(
         None
     } else {
         let active = state.unify.get_active_guests().await.unwrap_or_default();
-        let voucher_map: std::collections::HashMap<&str, &str> =
-            user_vouchers.iter().map(|v| (v.unify_id.as_str(), v.code.as_str())).collect();
+        let voucher_map: std::collections::HashMap<&str, (&str, &str)> =
+            user_vouchers.iter().map(|v| (v.unify_id.as_str(), (v.code.as_str(), v.voucher_kind.as_str()))).collect();
         active
             .into_iter()
             .find(|g| voucher_map.contains_key(g.voucher_id.as_str()))
-            .map(|g| CurrentVoucherInfo {
-                code: format_code(voucher_map[g.voucher_id.as_str()]),
-                voucher_unify_id: g.voucher_id,
-                minutes_remaining: g.minutes,
+            .map(|g| {
+                let (code, kind) = voucher_map[g.voucher_id.as_str()];
+                CurrentVoucherInfo {
+                    code: format_code(code),
+                    voucher_unify_id: g.voucher_id,
+                    minutes_remaining: g.minutes,
+                    voucher_kind: kind.to_string(),
+                }
             })
     };
 
