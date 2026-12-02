@@ -14,7 +14,7 @@ import {
 } from '../api/bills'
 import { generateVoucherPdf } from '../components/VoucherPdf'
 import { type Service, listServices } from '../api/services'
-import { type MySummary, fetchMySummary } from '../api/me'
+import { type AvailableVoucherGroup, type MySummary, fetchMySummary } from '../api/me'
 import { Navbar } from '../components/Navbar'
 import { PageHeader } from '../components/PageHeader'
 import { useStatus } from '../hooks/useStatus'
@@ -90,11 +90,47 @@ function minutesToDisplay(minutes: number): string {
 }
 
 
+/** `3 × 10h · 4 × 5h`, Monthly vouchers as `1 mensuel`. */
+function groupsDisplay(groups: AvailableVoucherGroup[]): string {
+  if (groups.length === 0) return 'aucun voucher valide'
+  return groups
+    .map((g) =>
+      g.duration_hours === null ? `${g.count} mensuel${g.count !== 1 ? 's' : ''}` : `${g.count} × ${g.duration_hours}h`,
+    )
+    .join(' · ')
+}
+
+function copyLabel(group: AvailableVoucherGroup): string {
+  return group.duration_hours === null ? 'Copier mon voucher mensuel' : `Copier un voucher ${group.duration_hours}h`
+}
+
 function SummaryCards({ summary }: { summary: MySummary | null }) {
-  const { current_voucher, monthly_active_days, available_vouchers } = summary ?? {
+  const { current_voucher, monthly_active_days, available_vouchers, available_voucher_groups } = summary ?? {
     current_voucher: undefined,
     monthly_active_days: 0,
     available_vouchers: 0,
+    available_voucher_groups: [],
+  }
+  const [copiedCode, setCopiedCode] = useState<string | null>(null)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const toast = useToast()
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    [],
+  )
+
+  const handleCopy = (code: string) => {
+    navigator.clipboard.writeText(code.replace(/-/g, '')).then(
+      () => {
+        setCopiedCode(code)
+        if (copiedTimer.current) clearTimeout(copiedTimer.current)
+        copiedTimer.current = setTimeout(() => setCopiedCode(null), 2000)
+      },
+      () => toast('Impossible de copier le code', 'error'),
+    )
   }
 
   return (
@@ -126,6 +162,20 @@ function SummaryCards({ summary }: { summary: MySummary | null }) {
           <>
             <div className="stat-value text-base-content/40 text-lg">—</div>
             <div className="stat-desc">Non connecté</div>
+            {available_voucher_groups.length > 0 && (
+              <div className="stat-actions flex flex-wrap gap-2">
+                {available_voucher_groups.map((group) => (
+                  <button
+                    key={group.next_code}
+                    className="btn btn-outline btn-primary btn-xs"
+                    title={`Copier le code ${group.next_code} (sans tirets)`}
+                    onClick={() => handleCopy(group.next_code)}
+                  >
+                    {copiedCode === group.next_code ? 'Copié ✓' : copyLabel(group)}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -159,7 +209,7 @@ function SummaryCards({ summary }: { summary: MySummary | null }) {
         ) : (
           <>
             <div className="stat-value">{available_vouchers}</div>
-            <div className="stat-desc">voucher{available_vouchers !== 1 ? 's' : ''} valide{available_vouchers !== 1 ? 's' : ''}</div>
+            <div className="stat-desc">{groupsDisplay(available_voucher_groups)}</div>
           </>
         )}
       </div>
