@@ -221,8 +221,8 @@ mod tests {
     use crate::users::JwtService;
 
     async fn state() -> CalendarState {
+        // Room 1 (Titanic) comes from the seed migration.
         let db = db::in_memory().await;
-        sqlx::query("INSERT INTO room (id, name) VALUES (1, 'Titanic')").execute(&db).await.unwrap();
         CalendarState {
             db,
             jwt: Arc::new(JwtService::new("secret", 1, 1, 1)),
