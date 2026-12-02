@@ -100,8 +100,18 @@ function groupsDisplay(groups: AvailableVoucherGroup[]): string {
     .join(' · ')
 }
 
+/** `Journée : 10h`, `Demi-journée : 5h`, other durations as `3h`. */
 function copyLabel(group: AvailableVoucherGroup): string {
-  return group.duration_hours === null ? 'Copier mon voucher mensuel' : `Copier un voucher ${group.duration_hours}h`
+  switch (group.duration_hours) {
+    case null:
+      return 'Mensuel'
+    case 10:
+      return 'Journée : 10h'
+    case 5:
+      return 'Demi-journée : 5h'
+    default:
+      return `${group.duration_hours}h`
+  }
 }
 
 function SummaryCards({ summary }: { summary: MySummary | null }) {
@@ -163,7 +173,8 @@ function SummaryCards({ summary }: { summary: MySummary | null }) {
             <div className="stat-value text-base-content/40 text-lg">—</div>
             <div className="stat-desc">Non connecté</div>
             {available_voucher_groups.length > 0 && (
-              <div className="stat-actions flex flex-wrap gap-2">
+              <div className="stat-actions mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-base-content/60">Copier le voucher suivant :</span>
                 {available_voucher_groups.map((group) => (
                   <button
                     key={group.next_code}
