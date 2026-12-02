@@ -107,11 +107,16 @@ pub async fn my_summary(
 
     let available_rows = sqlx::query_as::<_, AvailableVoucherRow>(
         r#"
-        SELECT pv.code, pv.duration, COALESCE(ps.kind, 'Book') AS voucher_kind
+        SELECT pv.code, pv.duration,
+               -- A subquery, not a join: several services can share one billing service
+               -- (e.g. both booklets), which would count their vouchers several times.
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM portal_service ps
+                   WHERE ps.external_service_id = bl.service_id AND ps.kind = 'Monthly'
+               ) THEN 'Monthly' ELSE 'Book' END AS voucher_kind
         FROM portal_voucher pv
         JOIN billjobs_bill b ON b.id = pv.bill_id
         LEFT JOIN billjobs_billline bl ON bl.id = pv.billline_id
-        LEFT JOIN portal_service ps ON ps.external_service_id = bl.service_id
         WHERE b.user_id = $1 AND pv.status = 'Valid'
         ORDER BY pv.created_at, pv.unify_id
         "#,
