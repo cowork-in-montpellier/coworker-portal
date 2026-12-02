@@ -17,6 +17,8 @@ StateDirectory=coworker-portal
 Environment=SUTOM_DATABASE_URL=sqlite:/var/lib/coworker-portal/sutom.db
 Environment=CALENDAR_DATABASE_URL=sqlite:/var/lib/coworker-portal/calendar.db
 Environment=LUNCH_DATABASE_URL=sqlite:/var/lib/coworker-portal/lunch.db
+# Daily backups of those databases (see src/backup.rs and DOMAIN.md for restoring one).
+Environment=SQLITE_BACKUP_DIR=/var/backups/coworker-portal
 EnvironmentFile=/etc/coworker-portal/env
 ExecStart=/opt/coworker-portal/coworker-portal
 Restart=on-failure

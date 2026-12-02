@@ -9,6 +9,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
+mod backup;
 mod calendar;
 mod config;
 mod error;
@@ -38,6 +39,7 @@ async fn main() -> Result<()> {
     let calendar_config = calendar::Config::from_env()?;
     let sutom_config = sutom::Config::from_env()?;
     let lunch_config = lunch::Config::from_env()?;
+    let backup_config = backup::Config::from_env()?;
 
     let db = PgPoolOptions::new()
         .max_connections(5)
@@ -135,6 +137,11 @@ async fn main() -> Result<()> {
     invoice::tasks::register(&scheduler, invoice_state.clone()).await?;
     calendar::tasks::register(&scheduler, calendar_state.clone()).await?;
     sutom::tasks::register(&scheduler, sutom_state.clone()).await?;
+    backup::register(&scheduler, backup_config, vec![
+        ("sutom", sutom_state.db.clone()),
+        ("calendar", calendar_state.db.clone()),
+        ("lunch", lunch_state.db.clone()),
+    ]).await?;
     scheduler.start().await?;
 
     let mut api_doc = openapi::ApiDoc::openapi();
