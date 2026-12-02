@@ -14,7 +14,7 @@ import {
 } from '../api/bills'
 import { generateVoucherPdf } from '../components/VoucherPdf'
 import { type Service, listServices } from '../api/services'
-import { type MySummary, fetchMySummary } from '../api/me'
+import { type AvailableVoucherGroup, type MySummary, fetchMySummary } from '../api/me'
 import { Navbar } from '../components/Navbar'
 import { PageHeader } from '../components/PageHeader'
 import { useStatus } from '../hooks/useStatus'
@@ -23,15 +23,18 @@ import { ApiError } from '../api/client'
 
 const PAGE_SIZE = 20
 
+/** A small badge whose text may wrap: it grows with its text instead of daisyUI's fixed height. */
+const STATUS_BADGE = 'badge-sm h-auto min-h-(--size) py-0.5 text-center leading-tight'
+
 function StatusBadge({ isPaid, date }: { isPaid: boolean; date: string }) {
-  if (isPaid) return <span className="badge badge-success badge-sm">Paiement confirmé</span>
+  if (isPaid) return <span className={`badge badge-success ${STATUS_BADGE}`}>Paiement confirmé</span>
 
   const billDate = new Date(date)
   const twoMonthsAgo = new Date()
   twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2)
   if (billDate > twoMonthsAgo) return null
 
-  return <span className="badge badge-warning badge-sm">Retard de paiement ou non validé</span>
+  return <span className={`badge badge-warning ${STATUS_BADGE}`}>Retard de paiement ou non validé</span>
 }
 
 /** `2026-11-25` → `25/11/2026`. */
@@ -90,17 +93,63 @@ function minutesToDisplay(minutes: number): string {
 }
 
 
+/** `3 × 10h · 4 × 5h`, Monthly vouchers as `1 mensuel`. */
+function groupsDisplay(groups: AvailableVoucherGroup[]): string {
+  if (groups.length === 0) return 'aucun voucher valide'
+  return groups
+    .map((g) =>
+      g.duration_hours === null ? `${g.count} mensuel${g.count !== 1 ? 's' : ''}` : `${g.count} × ${g.duration_hours}h`,
+    )
+    .join(' · ')
+}
+
+/** `Journée : 10h`, `Demi-journée : 5h`, other durations as `3h`. */
+function copyLabel(group: AvailableVoucherGroup): string {
+  switch (group.duration_hours) {
+    case null:
+      return 'Mensuel'
+    case 10:
+      return 'Journée : 10h'
+    case 5:
+      return 'Demi-journée : 5h'
+    default:
+      return `${group.duration_hours}h`
+  }
+}
+
 function SummaryCards({ summary }: { summary: MySummary | null }) {
-  const { current_voucher, monthly_active_days, available_vouchers } = summary ?? {
+  const { current_voucher, monthly_active_days, available_vouchers, available_voucher_groups } = summary ?? {
     current_voucher: undefined,
     monthly_active_days: 0,
     available_vouchers: 0,
+    available_voucher_groups: [],
+  }
+  const [copiedCode, setCopiedCode] = useState<string | null>(null)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const toast = useToast()
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    [],
+  )
+
+  const handleCopy = (code: string) => {
+    navigator.clipboard.writeText(code.replace(/-/g, '')).then(
+      () => {
+        setCopiedCode(code)
+        if (copiedTimer.current) clearTimeout(copiedTimer.current)
+        copiedTimer.current = setTimeout(() => setCopiedCode(null), 2000)
+      },
+      () => toast('Impossible de copier le code', 'error'),
+    )
   }
 
   return (
     <div className="stats stats-vertical sm:stats-horizontal w-full shadow mb-8 bg-base-100">
       <div className="stat">
-        <div className="stat-figure text-primary">
+        <div className={`stat-figure ${current_voucher ? 'text-primary' : 'text-base-content/30'}`}>
           <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
           </svg>
@@ -126,6 +175,21 @@ function SummaryCards({ summary }: { summary: MySummary | null }) {
           <>
             <div className="stat-value text-base-content/40 text-lg">—</div>
             <div className="stat-desc">Non connecté</div>
+            {available_voucher_groups.length > 0 && (
+              <div className="stat-actions mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-base-content/60">Copier le voucher suivant :</span>
+                {available_voucher_groups.map((group) => (
+                  <button
+                    key={group.next_code}
+                    className="btn btn-outline btn-primary btn-xs"
+                    title={`Copier le code ${group.next_code} (sans tirets)`}
+                    onClick={() => handleCopy(group.next_code)}
+                  >
+                    {copiedCode === group.next_code ? 'Copié ✓' : copyLabel(group)}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -159,7 +223,7 @@ function SummaryCards({ summary }: { summary: MySummary | null }) {
         ) : (
           <>
             <div className="stat-value">{available_vouchers}</div>
-            <div className="stat-desc">voucher{available_vouchers !== 1 ? 's' : ''} valide{available_vouchers !== 1 ? 's' : ''}</div>
+            <div className="stat-desc">{groupsDisplay(available_voucher_groups)}</div>
           </>
         )}
       </div>

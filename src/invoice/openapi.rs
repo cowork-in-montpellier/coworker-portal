@@ -30,6 +30,7 @@ impl Modify for SecurityAddon {
         crate::invoice::routes::status::StatusResponse,
         crate::invoice::routes::me::CurrentVoucherInfo,
         crate::invoice::routes::me::MySummaryResponse,
+        crate::invoice::routes::me::AvailableVoucherGroup,
         crate::invoice::routes::services::ServicesResponse,
         crate::invoice::routes::bills::CreateBillRequest,
         crate::invoice::routes::bills::BillResponse,
