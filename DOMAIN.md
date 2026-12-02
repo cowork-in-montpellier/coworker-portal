@@ -25,8 +25,34 @@ Lives at the crate root, not owned by any single module:
 - `src/error.rs` — `AppError` (`Database`, `Internal`, `External`, `NotFound`, `Unauthorized`, `BadRequest`), the shared error/response type used across modules.
 - `src/config.rs` — `InfraConfig`: `DATABASE_URL`, `LISTEN_ADDR`, TLS cert/key paths. The only genuinely cross-module env vars.
 - `src/sqlite.rs` — opens a module's own SQLite database (file and directory created on first use, WAL, foreign keys on). Used by `sutom`, `calendar` and `lunch`, each with its own file and its own migrations.
+- `src/backup.rs` — daily backup of the `sutom`, `calendar` and `lunch` SQLite databases (see [SQLite backups](#sqlite-backups)).
 - `src/openapi.rs` — top-level `ApiDoc`, merged at startup with each module's own `openapi::ApiDoc`.
 - `src/main.rs` — composition root: connects the shared `PgPool`, runs migrations, builds the shared `JwtService`, constructs each module's `State`, wires cross-module adapters (e.g. `PgBillingDirectory` into `invoice::State`), registers background tasks, and mounts each module's router.
+
+### SQLite backups
+
+Every night (`SQLITE_BACKUP_CRON`, default `0 30 3 * * *`, Paris time), each SQLite database
+is backed up to `SQLITE_BACKUP_DIR` (default `data/backups`; in production
+`/var/backups/coworker-portal`, see the systemd unit) as `<name>-<YYYY-MM-DD>.db`. The
+`SQLITE_BACKUP_KEEP` (default 14) most recent backups of each database are kept. Backups stay
+on the same machine: they guard against a broken database or a bad change, not against
+losing the disk.
+
+The databases run in WAL mode, so their files must not be copied while the app runs. The
+backup is made by SQLite itself (`VACUUM INTO`, a consistent snapshot in a single file, without
+WAL), written under a `.tmp` name, checked with `PRAGMA integrity_check`, and only then renamed.
+A failed backup is logged (`SQLite backup failed`) and leaves the previous ones in place.
+
+To restore one, with the service stopped, replace the database and drop its WAL files, which
+belong to the old one:
+
+```bash
+sudo systemctl stop coworker-portal
+cd /var/lib/coworker-portal
+sudo rm -f calendar.db-wal calendar.db-shm
+sudo cp /var/backups/coworker-portal/calendar-2026-12-01.db calendar.db
+sudo systemctl start coworker-portal
+```
 
 ---
 
