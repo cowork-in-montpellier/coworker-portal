@@ -23,15 +23,18 @@ import { ApiError } from '../api/client'
 
 const PAGE_SIZE = 20
 
+/** A small badge whose text may wrap: it grows with its text instead of daisyUI's fixed height. */
+const STATUS_BADGE = 'badge-sm h-auto min-h-(--size) py-0.5 text-center leading-tight'
+
 function StatusBadge({ isPaid, date }: { isPaid: boolean; date: string }) {
-  if (isPaid) return <span className="badge badge-success badge-sm whitespace-nowrap">Paiement confirmé</span>
+  if (isPaid) return <span className={`badge badge-success ${STATUS_BADGE}`}>Paiement confirmé</span>
 
   const billDate = new Date(date)
   const twoMonthsAgo = new Date()
   twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2)
   if (billDate > twoMonthsAgo) return null
 
-  return <span className="badge badge-warning badge-sm whitespace-nowrap">Retard de paiement ou non validé</span>
+  return <span className={`badge badge-warning ${STATUS_BADGE}`}>Retard de paiement ou non validé</span>
 }
 
 /** `2026-11-25` → `25/11/2026`. */
