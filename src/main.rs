@@ -1,4 +1,4 @@
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use axum::{Json, response::Html, routing::get};
 use axum_swagger_ui::swagger_ui;
 use sqlx::postgres::PgPoolOptions;
@@ -107,7 +107,6 @@ async fn main() -> Result<()> {
     };
 
     let calendar_db = calendar::db::connect(&calendar_config.database_url).await?;
-    calendar::legacy_import::run(&db, &calendar_db).await.context("copying calendar data from PostgreSQL")?;
 
     let calendar_state = calendar::State {
         db: calendar_db,

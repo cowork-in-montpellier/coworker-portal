@@ -706,12 +706,11 @@ Indexes: `(room_id, start_at, end_at)` and `(start_at, end_at)` for range/overla
 #### Move from PostgreSQL
 
 Rooms and bookings used to live in the shared PostgreSQL database (`portal_room`,
-`portal_room_booking`, migrations `0010`, `0011`, `0018`). At startup,
-`calendar::legacy_import` copies them once, ids included, into the SQLite database while it
-has no rooms yet, in a single transaction. The old tables and migrations are kept for now;
-once every environment has moved, a PostgreSQL migration can drop the tables and
-`legacy_import` can go. Rooms then need seeding by a `migrations_calendar/` migration, since
-they are only created by the old PostgreSQL migrations today.
+`portal_room_booking`, migrations `0010`, `0011`, `0018`). They were copied once, ids
+included, into the SQLite database at startup, then the PostgreSQL tables were dropped by
+migration `0024`. The old migration files stay: sqlx refuses to start if an applied migration
+file disappears. The rooms (Titanic, Cloclostro) are now seeded by
+`migrations_calendar/0002_seed_rooms.sql`, which leaves existing rooms untouched.
 
 ### Features
 
