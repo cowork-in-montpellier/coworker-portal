@@ -34,7 +34,8 @@ Lives at the crate root, not owned by any single module:
 Every night (`SQLITE_BACKUP_CRON`, default `0 30 3 * * *`, Paris time), each SQLite database
 is backed up to `SQLITE_BACKUP_DIR` (default `data/backups`; in production
 `/var/backups/coworker-portal`, see the systemd unit) as `<name>-<YYYY-MM-DD>.db`. The
-`SQLITE_BACKUP_KEEP` (default 14) most recent backups of each database are kept. Backups stay
+`SQLITE_BACKUP_KEEP` (default 7, a week) most recent backups of each database are kept;
+older ones are deleted after each successful backup. Backups stay
 on the same machine: they guard against a broken database or a bad change, not against
 losing the disk.
 

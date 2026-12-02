@@ -5,7 +5,7 @@
 //! broken copy. Each backup is instead made by SQLite itself with `VACUUM INTO`, which writes a
 //! consistent snapshot to a single file. That file is then checked with
 //! `PRAGMA integrity_check` before taking its final name: a backup on disk is always a sound
-//! database. The `KEEP` most recent backups of each database are kept.
+//! database. The `SQLITE_BACKUP_KEEP` (default 7, a week) most recent backups of each database are kept.
 
 use std::path::{Path, PathBuf};
 
@@ -34,7 +34,7 @@ impl Config {
                 .map(|v| v.parse())
                 .transpose()
                 .context("SQLITE_BACKUP_KEEP must be a number")?
-                .unwrap_or(14),
+                .unwrap_or(7),
         })
     }
 }
